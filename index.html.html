@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Periksa status domain atau link pada daftar blokir Nawala/Internet Positif.">
+<title>Cek Link Nawala</title>
+<style>
+:root{--bg:#08111f;--panel:#101d30;--panel2:#14243a;--text:#edf4ff;--muted:#9eb0c8;--blue:#3b82f6;--line:#263a55;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#142c4d 0,#08111f 55%);font-family:Arial,Helvetica,sans-serif;color:var(--text);padding:32px 16px}
+.wrap{max-width:850px;margin:auto}.brand{text-align:center;margin:16px 0 28px}.logo{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:17px;background:linear-gradient(135deg,#2563eb,#06b6d4);font-size:27px;box-shadow:0 10px 35px #2563eb55}.brand h1{font-size:clamp(27px,5vw,38px);margin:16px 0 8px}.brand p{color:var(--muted);margin:0;line-height:1.6}
+.card{background:linear-gradient(160deg,#14243a,#0e1a2b);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 18px 55px #0005}
+label{display:block;font-weight:700;margin:0 0 10px}textarea{width:100%;min-height:130px;resize:vertical;border:1px solid #344b69;border-radius:12px;background:#091525;color:var(--text);padding:15px;font:15px/1.6 Arial;outline:none}textarea:focus{border-color:#60a5fa;box-shadow:0 0 0 3px #3b82f622}.hint{font-size:12px;color:var(--muted);margin:8px 0 17px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:0;border-radius:11px;padding:13px 20px;font-size:14px;font-weight:700;cursor:pointer}.primary{background:linear-gradient(135deg,#2563eb,#0891b2);color:white;flex:1}.secondary{background:#20334d;color:#dbeafe}.primary:disabled{opacity:.55;cursor:wait}
+.status{display:none;margin-top:18px;padding:13px 15px;border-radius:11px;background:#0a1727;color:var(--muted);font-size:13px;line-height:1.5}
+.results{display:grid;gap:10px;margin-top:18px}.result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;background:#0b1829;border:1px solid var(--line);border-radius:12px;flex-wrap:wrap}.domain{font-weight:700;overflow-wrap:anywhere}.pill{font-size:12px;font-weight:800;padding:7px 11px;border-radius:30px;white-space:nowrap}.ok{color:#86efac;background:#14532d66}.blocked{color:#fca5a5;background:#7f1d1d66}.unknown{color:#fde68a;background:#78350f66}
+.info{margin-top:18px;padding:14px 16px;border:1px solid #51401f;background:#2b2110;border-radius:12px;color:#f5d79a;font-size:12px;line-height:1.6}
+footer{text-align:center;color:#71839d;font-size:12px;margin:22px 0 8px;line-height:1.6}
+@media(max-width:560px){body{padding:20px 12px}.card{padding:17px}.actions button{width:100%}.result{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="brand">
+    <div class="logo">✓</div>
+    <h1>Cek Link Nawala</h1>
+    <p>Periksa apakah domain terdeteksi masuk daftar blokir Nawala / Internet Positif.</p>
+  </header>
+  <main class="card">
+    <label for="domains">Masukkan link atau domain</label>
+    <textarea id="domains" placeholder="Contoh:&#10;https://contoh.com&#10;google.com&#10;domainlain.net"></textarea>
+    <div class="hint">Satu domain per baris. Maksimal 30 domain dalam satu kali pemeriksaan. URL lengkap juga bisa dimasukkan.</div>
+    <div class="actions">
+      <button class="primary" id="checkBtn" onclick="checkDomains()">PERIKSA SEKARANG</button>
+      <button class="secondary" onclick="clearAll()">BERSIHKAN</button>
+    </div>
+    <div class="status" id="status" role="status"></div>
+    <div class="results" id="results"></div>
+    <div class="info"><b>Catatan:</b> Hasil mengacu pada daftar blokir dari layanan pemeriksa pihak ketiga, bukan jaminan bahwa link dapat dibuka dari semua jaringan. Status pemblokiran dapat berbeda menurut ISP dan waktu pemeriksaan.</div>
+  </main>
+  <footer>CEK LINK NAWALA · Gunakan hasil sebagai informasi awal, bukan satu-satunya acuan.</footer>
+</div>
+<script>
+function normalizeDomain(value){
+  let s=value.trim();
+  if(!s) return '';
+  if(!/^https?:\/\//i.test(s)) s='https://'+s;
+  try{
+    const u=new URL(s);
+    let host=u.hostname.toLowerCase().replace(/\.$/,'');
+    if(!host || !host.includes('.') || host.length>253) return null;
+    if(!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(host)) return null;
+    return host;
+  }catch(e){return null}
+}
+function showStatus(message){const el=document.getElementById('status');el.style.display='block';el.textContent=message}
+function addResult(domain,status,message){
+  const row=document.createElement('div');row.className='result';
+  const name=document.createElement('div');name.className='domain';name.textContent=domain;
+  const pill=document.createElement('span');pill.className='pill '+status; pill.textContent=message;
+  row.append(name,pill);document.getElementById('results').append(row);
+}
+async function checkDomains(){
+  const raw=document.getElementById('domains').value.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
+  const unique=[...new Set(raw.map(normalizeDomain))];
+  const invalid=raw.filter(x=>!normalizeDomain(x));
+  const domains=unique.filter(Boolean);
+  const results=document.getElementById('results');results.innerHTML='';
+  if(!domains.length){showStatus('Masukkan minimal satu domain yang valid.');return}
+  if(domains.length>30){showStatus('Maksimal 30 domain per pemeriksaan. Kurangi jumlah domain terlebih dahulu.');return}
+  const btn=document.getElementById('checkBtn');btn.disabled=true;btn.textContent='SEDANG MEMERIKSA...';
+  showStatus('Sedang memeriksa '+domains.length+' domain. Mohon tunggu...');
+  invalid.forEach(x=>addResult(x,'unknown','FORMAT TIDAK VALID'));
+  try{
+    const url='https://check.skiddle.id/?domains='+encodeURIComponent(domains.join(','))+'&json=true';
+    const response=await fetch(url,{method:'GET',headers:{'Accept':'application/json'}});
+    if(!response.ok) throw new Error('Layanan pemeriksa merespons HTTP '+response.status);
+    const data=await response.json();
+    let count=0;
+    for(const domain of domains){
+      let item=data[domain];
+      if(item===undefined){
+        const key=Object.keys(data).find(k=>k.toLowerCase()===domain.toLowerCase());
+        if(key!==undefined)item=data[key];
+      }
+      if(typeof item==='boolean'){addResult(domain,item?'blocked':'ok',item?'TERBLOKIR':'TIDAK TERDETEKSI');count++}
+      else if(item && typeof item.blocked==='boolean'){addResult(domain,item.blocked?'blocked':'ok',item.blocked?'TERBLOKIR':'TIDAK TERDETEKSI');count++}
+      else addResult(domain,'unknown','TIDAK DIKETAHUI');
+    }
+    showStatus('Pemeriksaan selesai. '+count+' dari '+domains.length+' domain mendapat hasil.');
+  }catch(err){
+    domains.forEach(d=>addResult(d,'unknown','GAGAL DIPERIKSA'));
+    showStatus('Tidak dapat menghubungi layanan pemeriksa. Bisa jadi layanan sedang bermasalah atau browser memblokir permintaan (CORS). Coba lagi nanti atau gunakan layanan cek melalui browser.');
+  }finally{btn.disabled=false;btn.textContent='PERIKSA SEKARANG'}
+}
+function clearAll(){document.getElementById('domains').value='';document.getElementById('results').innerHTML='';document.getElementById('status').style.display='none'}
+document.getElementById('domains').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter')checkDomains()});
+</script>
+</body>
+</html>
